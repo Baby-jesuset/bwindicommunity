@@ -1,6 +1,7 @@
 import { PublishedContentLinks } from "@/components/published-content-links";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, ClipboardCheck, FileCheck, Landmark, ShieldCheck } from "lucide-react";
+import { CountryFlag } from "@/components/country-flag";
 import { CTA, Kicker, PageHero, Section } from "@/components/page-sections";
 import { Button } from "@/components/ui/button";
 
@@ -39,6 +40,13 @@ const partners = [
   },
   { country: "United Kingdom", name: "REACHBwindi", href: "https://reachbwindi.com/" },
 ] as const;
+
+const partnerGroups = (["United States", "Germany", "United Kingdom"] as const)
+  .map((country) => ({
+    country,
+    partners: partners.filter((partner) => partner.country === country),
+  }))
+  .filter((group) => group.partners.length > 0);
 
 const controls = [
   {
@@ -129,23 +137,30 @@ function Page() {
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
               BCH publishes these registered partners for donors who need a tax-efficient route.
             </p>
-            <div className="mt-5 grid gap-2.5">
-              {partners.map((partner) => (
-                <a
-                  key={partner.name}
-                  href={partner.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary/40 hover:bg-secondary"
-                >
-                  <span className="grid min-w-16 shrink-0 place-items-center rounded-full bg-secondary px-2.5 py-1 text-[10px] font-bold text-primary">
-                    {partner.country}
-                  </span>
-                  <span className="min-w-0 flex-1 text-sm font-bold leading-snug">
-                    {partner.name}
-                  </span>
-                  <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
-                </a>
+            <div className="mt-6 space-y-5">
+              {partnerGroups.map((group) => (
+                <section key={group.country}>
+                  <h3 className="flex items-center gap-2.5 text-sm font-bold">
+                    <CountryFlag country={group.country} />
+                    In {group.country}
+                  </h3>
+                  <div className="mt-2.5 grid gap-2">
+                    {group.partners.map((partner) => (
+                      <a
+                        key={partner.name}
+                        href={partner.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary/40 hover:bg-secondary"
+                      >
+                        <span className="min-w-0 flex-1 text-sm font-bold leading-snug">
+                          {partner.name}
+                        </span>
+                        <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
+                      </a>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           </article>

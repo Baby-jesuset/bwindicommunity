@@ -1,18 +1,27 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import ReactMarkdown from "react-markdown";
+import type { ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import { ArrowUpRight, FileText } from "lucide-react";
 import media from "@/lib/bch-source-media.json";
 import { pageTitle } from "@/lib/bch-display-titles";
 import { isSiteBanner, parseNewsEntries } from "@/lib/bch-news-entries";
 import { Button } from "@/components/ui/button";
 import { BackLink, Kicker } from "@/components/page-sections";
+import { CountryFlag } from "@/components/country-flag";
+import { countryForLabel } from "@/lib/country";
 import { NewsRows } from "@/components/news-rows";
 import { ResponsiveImage } from "@/components/responsive-image";
 import { detailImageUrl } from "@/lib/image-meta";
+import staff from "@/lib/bch-published-staff.json";
 
 /** Map an archived source URL to the local copy that was published with it. */
 function imageUrlForSource(source: string) {
   return media.find((item) => item.source === source)?.url ?? null;
+}
+
+/** The donation page used to show these flags as full-width images. */
+function isCountryFlag(source: string) {
+  return /flag|german\.png/i.test(source);
 }
 
 export const Route = createFileRoute("/information/$slug")({
@@ -49,12 +58,22 @@ function OriginalArticle() {
   // the page, so it is rendered as news rows instead of a photo block.
   const news = page.slug === "news-news" ? parseNewsEntries(page.body) : null;
 
-  const photos = news
-    ? []
-    : page.imageSources
-        .filter((source) => !isSiteBanner(source))
-        .map((source) => imageUrlForSource(source))
-        .filter((url) => url !== null);
+  // Senior contacts are rendered as cards, so their portraits must not also be
+  // repeated as a detached block above the listing.
+  const isSeniorContacts = page.slug === "senior-contact";
+  const isDonation = page.slug === "make-donation";
+  const markdown = isDonation ? donationMarkdownComponents : markdownComponents;
+
+  const photos =
+    news || isSeniorContacts
+      ? []
+      : page.imageSources
+          .filter((source) => !isSiteBanner(source))
+          // The donation page's three flags now sit inline beside the country
+          // headings instead of stacking as full-width images.
+          .filter((source) => !(isDonation && isCountryFlag(source)))
+          .map((source) => imageUrlForSource(source))
+          .filter((url) => url !== null);
   // The archive body often repeats the page title as its own heading. Drop it
   // when it matches the title we now render in the header, ignoring case and
   // punctuation so lowercase or punctuated source titles still match.
@@ -106,73 +125,21 @@ function OriginalArticle() {
                 <NewsRows stories={news.entries} />
               </div>
             )}
-            <ReactMarkdown
-              components={{
-                h1: ({ children }) => (
-                  <h2 className="mt-10 text-2xl font-extrabold leading-snug tracking-[-0.02em] first:mt-0 md:text-3xl">
-                    {children}
-                  </h2>
-                ),
-                h2: ({ children }) => (
-                  <h2 className="mt-10 text-2xl font-extrabold leading-snug tracking-[-0.02em] first:mt-0 md:text-3xl">
-                    {children}
-                  </h2>
-                ),
-                h3: ({ children }) => (
-                  <h3 className="mt-8 text-xl font-bold leading-snug first:mt-0">{children}</h3>
-                ),
-                h4: ({ children }) => (
-                  <h4 className="mt-6 text-base font-bold first:mt-0">{children}</h4>
-                ),
-                p: ({ children }) => (
-                  <p className="mt-4 text-[15.5px] leading-8 text-foreground/85 [&:first-child]:mt-0">
-                    {children}
-                  </p>
-                ),
-                strong: ({ children }) => <strong className="font-bold">{children}</strong>,
-                a: ({ href, children }) => (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
-                  >
-                    {children}
-                  </a>
-                ),
-                ul: ({ children }) => (
-                  <ul className="mt-4 list-disc space-y-2 pl-6 text-[15.5px] leading-7 marker:text-primary/50">
-                    {children}
-                  </ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="mt-4 list-decimal space-y-2 pl-6 text-[15.5px] leading-7 marker:font-bold marker:text-primary/50">
-                    {children}
-                  </ol>
-                ),
-                blockquote: ({ children }) => (
-                  <blockquote className="mt-6 rounded-r-xl border-l-4 border-primary/40 bg-secondary px-5 py-4 text-[15.5px] italic leading-8 text-foreground/80">
-                    {children}
-                  </blockquote>
-                ),
-                hr: () => <hr className="my-8 border-border" />,
-                table: ({ children }) => (
-                  <div className="mt-6 overflow-x-auto rounded-xl border border-border">
-                    <table className="w-full border-collapse text-sm">{children}</table>
+            {isSeniorContacts ? (
+              <>
+                <SeniorContactGrid />
+                <details className="mt-8 rounded-2xl border border-border bg-card px-5 py-4">
+                  <summary className="cursor-pointer text-sm font-bold">
+                    Original published listing
+                  </summary>
+                  <div className="mt-5">
+                    <ReactMarkdown components={markdown}>{content}</ReactMarkdown>
                   </div>
-                ),
-                th: ({ children }) => (
-                  <th className="border-b border-border bg-secondary px-3 py-2 text-left font-bold">
-                    {children}
-                  </th>
-                ),
-                td: ({ children }) => (
-                  <td className="border-b border-border px-3 py-2 align-top">{children}</td>
-                ),
-              }}
-            >
-              {content}
-            </ReactMarkdown>
+                </details>
+              </>
+            ) : (
+              <ReactMarkdown components={markdown}>{content}</ReactMarkdown>
+            )}
           </div>
         </div>
 
@@ -205,6 +172,142 @@ function OriginalArticle() {
         </aside>
       </div>
     </article>
+  );
+}
+
+/** Flattens rendered heading children so a country can be detected in them. */
+function headingText(children: ReactNode): string {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  if (Array.isArray(children)) return children.map(headingText).join("");
+  if (children && typeof children === "object" && "props" in children) {
+    return headingText((children as { props?: { children?: ReactNode } }).props?.children);
+  }
+  return "";
+}
+
+const markdownBase: Omit<Components, "h3"> = {
+  h1: ({ children }) => (
+    <h2 className="mt-10 text-2xl font-extrabold leading-snug tracking-[-0.02em] first:mt-0 md:text-3xl">
+      {children}
+    </h2>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-10 text-2xl font-extrabold leading-snug tracking-[-0.02em] first:mt-0 md:text-3xl">
+      {children}
+    </h2>
+  ),
+  h4: ({ children }) => <h4 className="mt-6 text-base font-bold first:mt-0">{children}</h4>,
+  p: ({ children }) => (
+    <p className="mt-4 text-[15.5px] leading-8 text-foreground/85 [&:first-child]:mt-0">
+      {children}
+    </p>
+  ),
+  strong: ({ children }) => <strong className="font-bold">{children}</strong>,
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+    >
+      {children}
+    </a>
+  ),
+  ul: ({ children }) => (
+    <ul className="mt-4 list-disc space-y-2 pl-6 text-[15.5px] leading-7 marker:text-primary/50">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mt-4 list-decimal space-y-2 pl-6 text-[15.5px] leading-7 marker:font-bold marker:text-primary/50">
+      {children}
+    </ol>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="mt-6 rounded-r-xl border-l-4 border-primary/40 bg-secondary px-5 py-4 text-[15.5px] italic leading-8 text-foreground/80">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="my-8 border-border" />,
+  table: ({ children }) => (
+    <div className="mt-6 overflow-x-auto rounded-xl border border-border">
+      <table className="w-full border-collapse text-sm">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border-b border-border bg-secondary px-3 py-2 text-left font-bold">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => <td className="border-b border-border px-3 py-2 align-top">{children}</td>,
+};
+
+const markdownComponents: Components = {
+  ...markdownBase,
+  h3: ({ children }) => (
+    <h3 className="mt-8 text-xl font-bold leading-snug first:mt-0">{children}</h3>
+  ),
+};
+
+/** The donation page marks its donor countries with a small flag. */
+const donationMarkdownComponents: Components = {
+  ...markdownBase,
+  h3: ({ children }) => {
+    const country = countryForLabel(headingText(children));
+    return (
+      <h3 className="mt-8 flex items-center gap-2.5 text-xl font-bold leading-snug first:mt-0">
+        {country ? <CountryFlag country={country} className="h-5 w-10" /> : null}
+        <span>{children}</span>
+      </h3>
+    );
+  },
+};
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+/**
+ * The archive's senior contacts page originally listed every portrait in one
+ * block and every name in another. Pairing them in one card per person keeps
+ * each photo next to the name and role it belongs to.
+ */
+function SeniorContactGrid() {
+  return (
+    <div className="mb-10 grid gap-3 sm:grid-cols-2">
+      {staff.map((person) => (
+        <article
+          key={person.name}
+          className="flex items-center gap-4 rounded-2xl border border-border bg-card p-3.5"
+        >
+          {person.image ? (
+            <ResponsiveImage
+              src={person.image}
+              alt={person.name}
+              sizes="64px"
+              className="size-16 shrink-0 rounded-xl bg-secondary object-cover object-top"
+            />
+          ) : (
+            <span
+              aria-hidden
+              className="grid size-16 shrink-0 place-items-center rounded-xl bg-peach font-display text-lg font-extrabold text-primary"
+            >
+              {initials(person.name)}
+            </span>
+          )}
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold leading-snug">{person.name}</h3>
+            <p className="mt-1 text-xs font-semibold leading-5 text-primary">{person.role}</p>
+          </div>
+        </article>
+      ))}
+    </div>
   );
 }
 
